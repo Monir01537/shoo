@@ -26,6 +26,14 @@ adb logcat -d -v time | grep -E ' (I|W|E)/(Shoo|ShooTest)' | cut -c1-500 | tail 
 [ $bad = 0 ] || adb logcat -d -t 5000 | grep -E 'AndroidRuntime|TestRunner' | cut -c1-300 | tail -100
 pictures
 
+echo "== Names in the real YouTube app on this emulator (only a report)"
+yt=$(adb shell pm path com.google.android.youtube 2>/dev/null | head -1 | tr -d '\r' | sed 's/package://')
+if [ -n "$yt" ]; then
+  adb shell dumpsys package com.google.android.youtube | grep -m1 versionName
+  adb pull "$yt" yt.apk >/dev/null 2>&1 && "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/aapt2" dump resources yt.apk 2>/dev/null | grep -oE 'id/(modern_)?(skip_ad|ad_progress|ad_countdown)[a-z_]*' | sort -u | tr '\n' ' '; echo
+  rm -f yt.apk
+else echo "not installed"; fi
+
 echo "== The real APK: whole-phone shield"
 adb uninstall app.shoo >/dev/null 2>&1; adb uninstall app.shoo.test >/dev/null 2>&1
 adb install apk/Shoo.apk || exit 1
@@ -68,5 +76,13 @@ adb shell am start -W -a android.intent.action.VIEW -d "https://example.com/" -n
 adb logcat -d | grep -E ' (Shoo) *:|FATAL|E AndroidRuntime' | cut -c1-400 | tail -60
 adb logcat -d | grep -q 'FATAL EXCEPTION' && bad=1
 adb logcat -d | grep -q 'lists ready' || bad=1
+echo "== The real APK: skipper starts"
+adb shell settings put secure enabled_accessibility_services app.shoo/app.shoo.SkipService
+adb shell settings put secure accessibility_enabled 1; sleep 5
+adb logcat -d | grep -E ' Shoo *: skipper on' || bad=1
+adb shell dumpsys accessibility | grep -oE 'packageNames: \[[^]]*\]' | head -2
+adb shell am start -n com.google.android.youtube/.HomeActivity >/dev/null 2>&1; sleep 12
+adb logcat -d | grep -E ' Shoo *:' | tail -3 | cut -c1-200
+adb logcat -d | grep -q 'FATAL EXCEPTION' && { adb logcat -d | grep -A6 'FATAL EXCEPTION' | cut -c1-200 | head -20; adb logcat -d | grep -A2 'FATAL EXCEPTION' | grep -q 'app.shoo' && bad=1; }
 [ $bad = 0 ] && echo "ALL GOOD" || echo "SOMETHING FAILED"
 exit $bad

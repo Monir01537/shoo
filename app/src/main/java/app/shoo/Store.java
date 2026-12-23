@@ -12,7 +12,7 @@ final class Store {
     private static SharedPreferences p;
     private static volatile Set<String> allowed = new HashSet<>(), paused = new HashSet<>();
     private static long day;
-    private static int today;
+    private static int today, skipped;
     private static boolean unsaved;
 
     static void open(Context c) {
@@ -21,10 +21,15 @@ final class Store {
         paused = new HashSet<>(p.getStringSet("paused", new HashSet<>()));
         day = p.getLong("day", 0);
         today = p.getInt("today", 0);
+        skipped = p.getInt("skipped", 0);
     }
 
     static boolean shieldOn() { return p.getBoolean("shield", false); }
     static void setShieldOn(boolean on) { p.edit().putBoolean("shield", on).apply(); }
+
+    /** True while Shoo itself has the sound off, so that it always comes back. */
+    static boolean muted() { return p.getBoolean("muted", false); }
+    static void setMuted(boolean yes) { p.edit().putBoolean("muted", yes).commit(); }
 
     /** Apps that go around the shield. */
     static Set<String> skipApps() { return new TreeSet<>(p.getStringSet("skip", new HashSet<>())); }
@@ -62,18 +67,23 @@ final class Store {
         return (now + java.util.TimeZone.getDefault().getOffset(now)) / 86_400_000L;
     }
 
-    static synchronized void countBlocked() {
+    private static void newDay() {
         long d = dayNow();
-        if (d != day) { day = d; today = 0; }
-        today++;
-        unsaved = true;
+        if (d == day) return;
+        day = d;
+        today = skipped = 0;
     }
 
-    static synchronized int blockedToday() { return dayNow() == day ? today : 0; }
+    static synchronized void countBlocked() { newDay(); today++; unsaved = true; }
+    static synchronized int blockedToday() { newDay(); return today; }
+
+    /** Ads skipped in the YouTube app. */
+    static synchronized void countSkipped() { newDay(); skipped++; unsaved = true; save(); }
+    static synchronized int skippedToday() { newDay(); return skipped; }
 
     static synchronized void save() {
         if (!unsaved) return;
         unsaved = false;
-        p.edit().putLong("day", day).putInt("today", today).apply();
+        p.edit().putLong("day", day).putInt("today", today).putInt("skipped", skipped).apply();
     }
 }

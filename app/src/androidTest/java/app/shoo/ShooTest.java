@@ -38,10 +38,16 @@ public class ShooTest {
     private static final String TAG = "ShooTest";
     private final Instrumentation in = InstrumentationRegistry.getInstrumentation();
     private final Context app = in.getTargetContext();
-    private final UiDevice device = UiDevice.getInstance(in);
+    private final UiDevice device;
     private final List<String> asked = new CopyOnWriteArrayList<>();
     private ServerSocket server;
     private BrowserActivity browser;
+
+    public ShooTest() {
+        // Without this, Android stops all accessibility services during a test, and with them the skipper.
+        androidx.test.uiautomator.Configurator.getInstance().setUiAutomationFlags(android.app.UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        device = UiDevice.getInstance(in);
+    }
 
     @Before public void serve() throws Exception {
         for (String s : Store.paused()) Store.setPaused(s, false);
@@ -186,6 +192,80 @@ public class ShooTest {
         SystemClock.sleep(1200);
         shot("3-settings");
         in.runOnMainSync(settings::finish);
+    }
+
+    private void skipper(boolean on) throws Exception {
+        device.executeShellCommand("settings put secure enabled_accessibility_services " + (on ? "app.shoo/app.shoo.SkipService" : "null"));
+        device.executeShellCommand("settings put secure accessibility_enabled " + (on ? "1" : "0"));
+        long end = SystemClock.uptimeMillis() + 15_000;
+        while (SkipService.isOn() != on && SystemClock.uptimeMillis() < end) SystemClock.sleep(100);
+        assertEquals("skipper is on", on, SkipService.isOn());
+    }
+
+    private void player(String mode) throws Exception {
+        device.executeShellCommand("am start -W -n app.shoo.test/app.shoo.FakePlayer --es mode " + mode);
+    }
+
+    private boolean silent() { return app.getSystemService(android.media.AudioManager.class).isStreamMute(android.media.AudioManager.STREAM_MUSIC); }
+
+    private boolean silentWithin(boolean want, int ms) {
+        long end = SystemClock.uptimeMillis() + ms;
+        while (SystemClock.uptimeMillis() < end) { if (silent() == want) return true; SystemClock.sleep(40); }
+        return silent() == want;
+    }
+
+    @Test public void skipsAdsInTheVideoApp() throws Exception {
+        skipper(true);
+        try {
+            int before = Store.skippedToday();
+            assertFalse(silent());
+            player("names");
+            assertNotNull(device.wait(Until.findObject(By.text("AD PLAYING")), 10_000));
+            assertTrue("the ad is muted", silentWithin(true, 2500));
+            shot("10-ad-muted");
+            assertNotNull("Skip is tapped", device.wait(Until.findObject(By.text("VIDEO PLAYING")), 8000));
+            assertTrue("the sound is back", silentWithin(false, 2500));
+            assertEquals("counted", before + 1, Store.skippedToday());
+
+            player("words"); // Two ads in a row, known only by their words, with a button that needs a real touch.
+            assertTrue("muted by its words", silentWithin(true, 6000));
+            assertNotNull("both ads are skipped", device.wait(Until.findObject(By.text("VIDEO PLAYING")), 15_000));
+            assertTrue("the sound is back", silentWithin(false, 2500));
+
+            player("timer");
+            assertTrue("an ad without Skip is muted", silentWithin(true, 3000));
+            assertNotNull(device.wait(Until.findObject(By.text("VIDEO PLAYING")), 10_000));
+            assertTrue("the sound is back", silentWithin(false, 2500));
+
+            player("timer");
+            assertTrue(silentWithin(true, 3000));
+            device.pressHome();
+            assertTrue("leaving the app brings the sound back", silentWithin(false, 3000));
+
+            player("normal");
+            assertNotNull(device.wait(Until.findObject(By.text("NORMAL PAGE")), 10_000));
+            for (int i = 0; i < 40; i++) { assertFalse("a normal page keeps its sound", silent()); SystemClock.sleep(100); }
+            assertNull("a normal Skip button is left alone", device.findObject(By.text("WRONG TAP")));
+            Activity home = in.startActivitySync(new Intent(app, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            shot("11-home-skipper");
+            in.runOnMainSync(home::finish);
+        } finally { skipper(false); }
+        assertFalse(silent());
+    }
+
+    @Test public void askingForTheSkipper() throws Exception {
+        Activity home = in.startActivitySync(new Intent(app, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        UiObject2 s = device.wait(Until.findObject(By.desc("Skip ads in the YouTube app")), 5000);
+        assertNotNull(s);
+        s.click();
+        assertNotNull(device.wait(Until.findObject(By.textStartsWith("Let Shoo tap")), 5000));
+        shot("12-ask");
+        device.findObject(By.text(java.util.regex.Pattern.compile("open settings", java.util.regex.Pattern.CASE_INSENSITIVE))).click();
+        boolean listed = device.wait(Until.hasObject(By.textStartsWith("Shoo: skip")), 8000);
+        shot("13-settings-list");
+        Log.i(TAG, "listed in the accessibility settings: " + listed);
+        device.pressBack();
+        in.runOnMainSync(home::finish);
     }
 
     @Test public void listsUpdate() throws Exception {

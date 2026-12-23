@@ -117,4 +117,18 @@ public class EngineTest {
         assertEquals(Type.SCRIPT, Type.guess("https://a.com/x.js?v=1.css", "*/*", null));
         assertEquals(Type.FRAME, Type.guess("https://a.com/", "text/html,application/xhtml+xml", null));
     }
+
+    @Test public void youTubeAdSigns() {
+        String yt = "com.google.android.youtube:id/";
+        assertTrue(AdSigns.isSkipId(yt + "skip_ad_button") && AdSigns.isSkipId(yt + "modern_skip_ad_text"));
+        assertFalse(AdSigns.isSkipId(yt + "skip_forward_button") || AdSigns.isSkipId(yt + "ad_skipper") || AdSigns.isSkipId(null) || AdSigns.isSkipId(""));
+        assertTrue(AdSigns.isTimerId(yt + "ad_progress_text") && AdSigns.isTimerId(yt + "ad_countdown"));
+        assertFalse(AdSigns.isTimerId(yt + "load_progress") || AdSigns.isTimerId(yt + "download_progress_text") || AdSigns.isTimerId(yt + "time_bar_ad"));
+        for (String s : new String[]{"Skip ad", "SKIP ADS", " Skip Ad\u200e", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8 \u098f\u09a1\u09bc\u09bf\u09af\u09bc\u09c7 \u09af\u09be\u09a8", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8 \u098f\u09dc\u09bf\u09df\u09c7 \u09af\u09be\u09a8"}) assertTrue(s, AdSigns.saysSkipAd(s));
+        for (String s : new String[]{"Skip", "Skip adventure", "How to skip ads on YouTube", "", "Skip trial"}) assertFalse(s, AdSigns.saysSkipAd(s));
+        assertTrue(AdSigns.saysSkip("Skip"));
+        assertFalse(AdSigns.saysSkip("Skip trial") || AdSigns.saysSkip("Skip back 10 seconds") || AdSigns.saysSkip(null));
+        for (String s : new String[]{"Ad \u00b7 0:15", "Sponsored \u00b7 0:05", "Sponsored 1 of 2 \u00b7 0:14", "Ad 1 of 2", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8 \u00b7 0:15"}) assertTrue(s, AdSigns.saysAdIsPlaying(s));
+        for (String s : new String[]{"Sponsored", "Ad", "Adele 3:45", "Admin 1 of 2", "0:15", "Sponsored \u00b7 Samsung Bangladesh", "Add 0:15", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8\u09c7\u09b0 \u0997\u09be\u09a8 3:45"}) assertFalse(s, AdSigns.saysAdIsPlaying(s));
+    }
 }

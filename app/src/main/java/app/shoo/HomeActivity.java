@@ -2,6 +2,7 @@ package app.shoo;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -27,7 +28,8 @@ import java.text.NumberFormat;
 
 public final class HomeActivity extends Activity {
     private static final int ASK_SHIELD = 1;
-    private Switch toggle;
+    private Switch toggle, skipper;
+    private TextView skipText;
     private TextView shieldTitle, shieldText, warning, old;
     private TagsView tags;
     private FrameLayout panel;
@@ -57,6 +59,7 @@ public final class HomeActivity extends Activity {
         TextView tip = Ui.text(this, "In the YouTube or Facebook app, tap Share and pick Shoo to watch that video here.", 14, R.color.ink_soft, null);
         tip.setLineSpacing(0, 1.15f);
         page.addView(tip, Ui.at(this, Ui.FILL, Ui.WRAP, 4, 12, 4, 0));
+        page.addView(skipRow(), Ui.at(this, Ui.FILL, Ui.WRAP, 0, 18, 0, 0));
         old = notice(v -> openWebViewPage());
         old.setText("Android\u2019s web component on this phone is old, and YouTube may stay blank. Tap here to update it in the Play Store.");
         page.addView(old, Ui.at(this, Ui.FILL, Ui.WRAP, 0, 12, 0, 0));
@@ -136,6 +139,41 @@ public final class HomeActivity extends Activity {
     }
 
     @SuppressLint("UseSwitchCompatOrMaterialCode")
+    private View skipRow() {
+        LinearLayout row = Ui.row(this);
+        row.setBackground(Ui.touch(this, Ui.shape(this, R.color.surface, 18), 18));
+        row.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        LinearLayout words = Ui.column(this);
+        words.addView(Ui.text(this, "Skip ads in the YouTube app", 17, R.color.ink, Ui.MEDIUM));
+        skipText = Ui.text(this, "", 14, R.color.ink_soft, null);
+        words.addView(skipText);
+        row.addView(words, Ui.at(0, Ui.WRAP, 1));
+        skipper = new Switch(this);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        skipper.setThumbTintList(new ColorStateList(states, new int[]{getColor(R.color.tag), getColor(R.color.off)}));
+        skipper.setTrackTintList(new ColorStateList(states, new int[]{getColor(R.color.cobalt), getColor(R.color.off)}));
+        skipper.setContentDescription("Skip ads in the YouTube app");
+        skipper.setMinHeight(Ui.dp(this, 48));
+        skipper.setMinWidth(Ui.dp(this, 56));
+        skipper.setOnCheckedChangeListener((v, on) -> { if (!setting) skip(on); });
+        row.addView(skipper);
+        row.setOnClickListener(v -> skipper.toggle());
+        return row;
+    }
+
+    private void skip(boolean on) {
+        if (!on) { SkipService.turnOff(); Work.MAIN.postDelayed(() -> refresh(true), 300); return; }
+        refresh(true); // It is only on once Android says so.
+        new AlertDialog.Builder(this).setTitle("Let Shoo tap Skip for you")
+                .setMessage("On the next screen, open \u201c" + getString(R.string.skipper) + "\u201d and turn it on. It may be under Installed or Downloaded services.\n\nAndroid will warn that Shoo can see and control your screen. It needs that to find the Skip button. Shoo only looks at the YouTube app, and nothing leaves your phone.")
+                .setPositiveButton("Open settings", (d, w) -> {
+                    try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                    catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                })
+                .setNegativeButton("Not now", null).show();
+    }
+
+    @SuppressLint("UseSwitchCompatOrMaterialCode")
     private View shieldPanel() {
         panel = new FrameLayout(this);
         panel.setClipToOutline(true);
@@ -201,9 +239,13 @@ public final class HomeActivity extends Activity {
         }
         setting = true;
         toggle.setChecked(on);
+        boolean skips = SkipService.isOn();
+        skipper.setChecked(skips);
         setting = false;
+        int n = Store.skippedToday();
+        skipText.setText(!skips ? "Taps Skip for you and mutes the ad" : n == 0 ? "On. Ads are muted and skipped." : NumberFormat.getInstance().format(n) + (n == 1 ? " ad" : " ads") + " skipped today");
         shieldText.setText(on
-                ? NumberFormat.getInstance().format(Store.blockedToday()) + " ads and trackers blocked today.\n\nIt works in most apps and games. Ads inside the YouTube and Facebook apps still get through, so open those above."
+                ? NumberFormat.getInstance().format(Store.blockedToday()) + " ads and trackers blocked today.\n\nIt works in most apps and games. YouTube\u2019s own app sends its ads another way, so use the switch above for that."
                 : "Turn it on to block ads in other apps and games.");
         String dns = ShieldService.privateDns;
         boolean around = on && dns != null;
