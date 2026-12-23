@@ -115,6 +115,7 @@ public final class ShieldService extends VpnService {
                     network = n;
                     servers = new ArrayList<>(p.getDnsServers());
                     if (Build.VERSION.SDK_INT >= 28) privateDns = p.getPrivateDnsServerName();
+                    Log.i(App.TAG, "network " + n + " " + p.getInterfaceName() + ", name servers " + servers);
                 }
                 @Override public void onLost(Network n) { if (n.equals(network)) network = null; }
             };
@@ -211,6 +212,7 @@ public final class ShieldService extends VpnService {
             byte[] question = q.question();
             List<InetAddress> all = new ArrayList<>(servers);
             try { all.add(InetAddress.getByAddress(new byte[]{9, 9, 9, 9})); } catch (IOException ignored) {}
+            StringBuilder why = new StringBuilder();
             for (InetAddress server : all) {
                 if (!open) return;
                 Network n = network;
@@ -228,8 +230,9 @@ public final class ShieldService extends VpnService {
                     }
                     write(q.answer(reply, r.getLength(), MTU - 28));
                     return;
-                } catch (IOException | RuntimeException e) { /* Try the next server. */ }
+                } catch (IOException | RuntimeException e) { why.append(' ').append(server.getHostAddress()).append(": ").append(e); }
             }
+            Log.w(App.TAG, "no name server answered:" + why);
             write(q.failed());
         }
 

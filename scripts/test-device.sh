@@ -2,12 +2,15 @@
 # Runs inside the emulator job. See .github/workflows/build.yml
 set -uo pipefail
 adb logcat -G 8M
+command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
+adb shell rm -rf /data/local/tmp/shots
 echo "Android $(adb shell getprop ro.build.version.release)"
 adb shell dumpsys package com.google.android.webview com.android.webview | grep -m2 -E 'versionName'
 
 pictures() {
   rm -rf screenshots && mkdir -p screenshots
-  adb pull /sdcard/Android/data/app.shoo/files/shots screenshots >/dev/null 2>&1 || true
+  adb pull /data/local/tmp/shots screenshots >/dev/null 2>&1 || true
+  find screenshots -name '*.png' | while read -r f; do convert "$f" -resize 440x -quality 74 "${f%.png}.jpg" && rm "$f"; done
   find screenshots -name '*.jpg' | sort | while read -r f; do
     echo "PICTURE-START $(basename "$f")"; base64 -w 2000 "$f"; echo "PICTURE-END"
   done
@@ -50,7 +53,7 @@ echo "== Shield again after turning it off"
 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 3
 r=$(name googleads.g.doubleclick.net); echo "off: $r"; echo "$r" | grep -q '(0.0.0.0)' && bad=1
 adb shell am start -W -a android.intent.action.VIEW -d "https://example.com/" -n app.shoo/.BrowserActivity; sleep 8
-adb logcat -d | grep -E ' (Shoo|AndroidRuntime) *:' | cut -c1-300 | tail -40
+adb logcat -d | grep -E ' (Shoo) *:|FATAL|E AndroidRuntime' | cut -c1-400 | tail -60
 adb logcat -d | grep -q 'FATAL EXCEPTION' && bad=1
 adb logcat -d | grep -q 'lists ready' || bad=1
 [ $bad = 0 ] && echo "ALL GOOD" || echo "SOMETHING FAILED"

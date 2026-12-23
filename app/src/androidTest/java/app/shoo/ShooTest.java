@@ -6,7 +6,6 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
@@ -18,8 +17,6 @@ import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -106,14 +103,13 @@ public class ShooTest {
         return false;
     }
 
+    /** The folder of the app disappears after the test, so the shell keeps the pictures. */
     private void shot(String name) {
         SystemClock.sleep(700);
-        File dir = new File(app.getExternalFilesDir(null), "shots");
-        dir.mkdirs();
-        Bitmap b = in.getUiAutomation().takeScreenshot();
-        if (b == null) return;
-        Bitmap small = Bitmap.createScaledBitmap(b, 400, b.getHeight() * 400 / b.getWidth(), true);
-        try (FileOutputStream o = new FileOutputStream(new File(dir, name + ".jpg"))) { small.compress(Bitmap.CompressFormat.JPEG, 72, o); } catch (Exception e) { Log.w(TAG, "no picture", e); }
+        try {
+            device.executeShellCommand("mkdir -p /data/local/tmp/shots");
+            device.executeShellCommand("screencap -p /data/local/tmp/shots/" + name + ".png");
+        } catch (java.io.IOException e) { Log.w(TAG, "no picture", e); }
     }
 
     @Test public void adsOnAPageAreGone() throws Exception {
@@ -175,6 +171,7 @@ public class ShooTest {
         Activity home = in.startActivitySync(new Intent(app, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         shot("1-home-off");
         device.executeShellCommand("appops set app.shoo ACTIVATE_VPN allow");
+        assertNull("the shield is permitted", android.net.VpnService.prepare(app));
         ShieldService.start(app);
         long end = SystemClock.uptimeMillis() + 10_000;
         while (!ShieldService.isOn() && SystemClock.uptimeMillis() < end) SystemClock.sleep(100);

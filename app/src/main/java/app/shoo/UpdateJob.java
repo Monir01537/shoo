@@ -40,7 +40,9 @@ public final class UpdateJob extends JobService {
     @Override public boolean onStartJob(JobParameters job) {
         Work.run(() -> {
             boolean again = false;
-            try { update(this); } catch (IOException | RuntimeException e) { again = true; Log.w(App.TAG, "List update failed", e); }
+            // Android runs a new job right away. Lists that came with a fresh install need no update yet.
+            boolean fresh = System.currentTimeMillis() - Rules.get(this).made < TimeUnit.HOURS.toMillis(36);
+            try { if (!fresh) update(this); } catch (IOException | RuntimeException e) { again = true; Log.w(App.TAG, "List update failed", e); }
             jobFinished(job, again);
         });
         return true;
