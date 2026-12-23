@@ -243,15 +243,18 @@ public final class HomeActivity extends Activity {
         skipper.setChecked(skips);
         setting = false;
         int n = Store.skippedToday();
-        skipText.setText(!skips ? "Taps Skip for you and mutes the ad" : n == 0 ? "On. Ads are muted and skipped." : NumberFormat.getInstance().format(n) + (n == 1 ? " ad" : " ads") + " skipped today");
-        shieldText.setText(on
+        put(skipText, !skips ? "Taps Skip for you and mutes the ad" : n == 0 ? "On. Ads are muted and skipped." : NumberFormat.getInstance().format(n) + (n == 1 ? " ad" : " ads") + " skipped today");
+        put(shieldText, on
                 ? NumberFormat.getInstance().format(Store.blockedToday()) + " ads and trackers blocked today.\n\nIt works in most apps and games. YouTube\u2019s own app sends its ads another way, so use the switch above for that."
                 : "Turn it on to block ads in other apps and games.");
         String dns = ShieldService.privateDns;
         boolean around = on && dns != null;
-        warning.setVisibility(around ? View.VISIBLE : View.GONE);
-        if (around) warning.setText("Android sends requests to " + dns + " instead of the shield. Tap here, open Private DNS and choose Off or Automatic.");
+        if (around != (warning.getVisibility() == View.VISIBLE)) warning.setVisibility(around ? View.VISIBLE : View.GONE);
+        if (around) put(warning, "Android sends requests to " + dns + " instead of the shield. Tap here, open Private DNS and choose Off or Automatic.");
     }
+
+    /** Only touches the screen when the words really change, so that the phone can rest. */
+    private static void put(TextView t, String words) { if (!words.contentEquals(t.getText())) t.setText(words); }
 
     private void openNetworkSettings() {
         try { startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); }
