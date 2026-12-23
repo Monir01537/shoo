@@ -48,7 +48,7 @@ public class ShooTest {
 
     @Before public void serve() throws Exception {
         for (String s : Store.paused()) Store.setPaused(s, false);
-        server = new ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"));
+        server = new ServerSocket(0, 20, InetAddress.getByName("127.0.0.2"));
         Thread t = new Thread(() -> {
             while (!server.isClosed()) try (Socket s = server.accept()) {
                 InputStream i = s.getInputStream();
@@ -75,11 +75,11 @@ public class ShooTest {
 
     private String page(String path) {
         if (path.startsWith("/news")) return "<!doctype html><title>News</title><meta name=viewport content='width=device-width'><h1 id=h>Real news</h1><p id=p>Story</p>"
-                + "<div id=box class='adsbygoogle' style='height:90px;background:gold'>AD BOX</div><div id=late></div>"
+                + "<div id=box class='adsbygoogle-wrapper' style='height:90px;background:gold'>AD BOX</div><div id=late></div>"
                 + "<script src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'></script><script>window.adScript=!!(window.adsbygoogle&&adsbygoogle.loaded)</script>"
                 + "<script src='/assets/adsbox-real.js'></script><script src='/ok.js'></script><script src='/ads/prebid.js'></script>"
-                + "<script>setTimeout(function(){document.getElementById('late').innerHTML='<div id=l2 class=\"adsbygoogle\" style=\"height:90px\">LATE AD</div>'},300)</script>"
-                + "<a id=pop target=_blank href='http://127.0.0.1:" + server.getLocalPort() + "/next'>next page</a><div style='height:40px'></div><button id=bad style='width:90%;height:80px' onclick=\"window.open('https://www.popads.net/x')\">Play</button>";
+                + "<script>setTimeout(function(){document.getElementById('late').innerHTML='<div id=l2 class=\"adsbygoogle2\" style=\"height:90px\">LATE AD</div>'},300)</script>"
+                + "<a id=pop target=_blank href='http://127.0.0.2:" + server.getLocalPort() + "/next'>next page</a><div style='height:40px'></div><button id=bad style='width:90%;height:80px' onclick=\"window.open('https://www.popads.net/x')\">Play</button>";
         if (path.startsWith("/ok.js")) return "window.okScript=true";
         if (path.contains(".js")) return "window.badScript=(window.badScript||0)+1";
         return "<!doctype html><title>Next</title><h1 id=h>Next page</h1>";
@@ -90,7 +90,7 @@ public class ShooTest {
         browser = (BrowserActivity) in.startActivitySync(i);
     }
 
-    private String local(String path) { return "http://127.0.0.1:" + server.getLocalPort() + path; }
+    private String local(String path) { return "http://127.0.0.2:" + server.getLocalPort() + path; }
 
     private String js(String code) throws Exception {
         AtomicReference<String> r = new AtomicReference<>();
@@ -151,7 +151,7 @@ public class ShooTest {
     }
 
     @Test public void allowingASiteShowsItsAds() throws Exception {
-        Store.setPaused("127.0.0.1", true);
+        Store.setPaused("127.0.0.2", true);
         open(local("/news"));
         assertTrue(until("window.okScript===true&&document.readyState==='complete'", 30));
         SystemClock.sleep(800);
