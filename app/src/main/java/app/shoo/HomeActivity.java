@@ -4,8 +4,10 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.net.VpnService;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -13,6 +15,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -25,7 +28,7 @@ import java.text.NumberFormat;
 public final class HomeActivity extends Activity {
     private static final int ASK_SHIELD = 1;
     private Switch toggle;
-    private TextView shieldTitle, shieldText, warning;
+    private TextView shieldTitle, shieldText, warning, old;
     private TagsView tags;
     private FrameLayout panel;
     private boolean setting;
@@ -54,23 +57,45 @@ public final class HomeActivity extends Activity {
         TextView tip = Ui.text(this, "In the YouTube or Facebook app, tap Share and pick Shoo to watch that video here.", 14, R.color.ink_soft, null);
         tip.setLineSpacing(0, 1.15f);
         page.addView(tip, Ui.at(this, Ui.FILL, Ui.WRAP, 4, 12, 4, 0));
+        old = notice(v -> openWebViewPage());
+        old.setText("Android\u2019s web component on this phone is old, and YouTube may stay blank. Tap here to update it in the Play Store.");
+        page.addView(old, Ui.at(this, Ui.FILL, Ui.WRAP, 0, 12, 0, 0));
         page.addView(shieldPanel(), Ui.at(this, Ui.FILL, Ui.WRAP, 0, 28, 0, 0));
 
-        warning = Ui.text(this, "", 14, R.color.ink, null);
-        warning.setLineSpacing(0, 1.15f);
-        GradientDrawable w = Ui.shape(this, R.color.surface, 14);
-        w.setStroke(Ui.dp(this, 2), getColor(R.color.tag));
-        warning.setBackground(Ui.touch(this, w, 14));
-        int pad = Ui.dp(this, 14);
-        warning.setPadding(pad, pad, pad, pad);
-        warning.setVisibility(View.GONE);
-        warning.setOnClickListener(v -> openNetworkSettings());
+        warning = notice(v -> openNetworkSettings());
         page.addView(warning, Ui.at(this, Ui.FILL, Ui.WRAP, 0, 12, 0, 0));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(page);
         setContentView(scroll);
+    }
+
+    private TextView notice(View.OnClickListener tap) {
+        TextView t = Ui.text(this, "", 14, R.color.ink, null);
+        t.setLineSpacing(0, 1.15f);
+        GradientDrawable w = Ui.shape(this, R.color.surface, 14);
+        w.setStroke(Ui.dp(this, 2), getColor(R.color.tag));
+        t.setBackground(Ui.touch(this, w, 14));
+        int pad = Ui.dp(this, 14);
+        t.setPadding(pad, pad, pad, pad);
+        t.setVisibility(View.GONE);
+        t.setOnClickListener(tap);
+        return t;
+    }
+
+    /** The version of the web component, or 0 when unknown. YouTube no longer supports very old ones. */
+    private static int webVersion() {
+        PackageInfo p = WebView.getCurrentWebViewPackage();
+        if (p == null || p.versionName == null) return 0;
+        try { return Integer.parseInt(p.versionName.split("\\.")[0]); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private void openWebViewPage() {
+        PackageInfo p = WebView.getCurrentWebViewPackage();
+        String name = p == null ? "com.google.android.webview" : p.packageName;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + name))); }
+        catch (ActivityNotFoundException e) { BrowserActivity.open(this, "https://play.google.com/store/apps/details?id=" + name); }
     }
 
     private View searchBox() {
@@ -194,6 +219,8 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         refresh(false);
+        int web = webVersion();
+        old.setVisibility(web > 0 && web < 100 ? View.VISIBLE : View.GONE);
         Work.MAIN.postDelayed(tick, 1000);
         // The person wants it on, but the system ended it.
         if (Store.shieldOn() && !ShieldService.isOn() && VpnService.prepare(this) == null) begin();

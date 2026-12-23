@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.LinkProperties;
 import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
@@ -33,7 +35,9 @@ import java.net.Socket;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -57,6 +61,7 @@ public final class ShieldService extends VpnService {
     private volatile Network network;
     private ConnectivityManager.NetworkCallback watcher;
     private Tunnel tunnel;
+    private volatile long lastComplaint = -10_000;
 
     static boolean isOn() { return active != null; }
     static void start(Context c) { c.startForegroundService(new Intent(c, ShieldService.class)); }
@@ -110,21 +115,43 @@ public final class ShieldService extends VpnService {
         if (old != null) old.end();
         active = this;
         if (watcher == null) {
-            watcher = new ConnectivityManager.NetworkCallback() {
-                @Override public void onLinkPropertiesChanged(Network n, LinkProperties p) {
-                    network = n;
-                    servers = new ArrayList<>(p.getDnsServers());
-                    if (Build.VERSION.SDK_INT >= 28) privateDns = p.getPrivateDnsServerName();
-                    Log.i(App.TAG, "network " + n + " " + p.getInterfaceName() + ", name servers " + servers);
-                }
-                @Override public void onLost(Network n) { if (n.equals(network)) network = null; }
-            };
-            // Shoo itself is outside the shield, so this is the real network below it.
-            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(watcher);
+            watcher = new Watcher();
+            // Android reports the shield itself as this app's normal network, so ask for the real ones by name.
+            getSystemService(ConnectivityManager.class).registerNetworkCallback(new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(), watcher);
         }
         tellTile();
         Log.i(App.TAG, "shield on");
         return true;
+    }
+
+    /** Follows the Wi-Fi and mobile networks below the shield and keeps the best one. */
+    private final class Watcher extends ConnectivityManager.NetworkCallback {
+        private final Map<Network, LinkProperties> links = new HashMap<>();
+        private final Map<Network, NetworkCapabilities> powers = new HashMap<>();
+
+        @Override public synchronized void onLinkPropertiesChanged(Network n, LinkProperties p) { links.put(n, p); choose(); }
+        @Override public synchronized void onCapabilitiesChanged(Network n, NetworkCapabilities c) { powers.put(n, c); choose(); }
+        @Override public synchronized void onLost(Network n) { links.remove(n); powers.remove(n); choose(); }
+
+        private int rank(NetworkCapabilities c) {
+            if (c == null) return 0;
+            int r = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? 10 : 1;
+            if (c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return r + 3;
+            return c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? r + 2 : r;
+        }
+
+        private void choose() {
+            Network best = null;
+            for (Network n : links.keySet()) if (best == null || rank(powers.get(n)) > rank(powers.get(best))) best = n;
+            LinkProperties p = best == null ? null : links.get(best);
+            List<InetAddress> names = p == null ? Collections.emptyList() : new ArrayList<>(p.getDnsServers());
+            if (Build.VERSION.SDK_INT >= 28) privateDns = p == null ? null : p.getPrivateDnsServerName();
+            if (best != null && best.equals(network) && names.equals(servers)) return;
+            network = best;
+            servers = names;
+            Log.i(App.TAG, "network " + best + ", name servers " + names);
+        }
     }
 
     private void close() {
@@ -232,7 +259,8 @@ public final class ShieldService extends VpnService {
                     return;
                 } catch (IOException | RuntimeException e) { why.append(' ').append(server.getHostAddress()).append(": ").append(e); }
             }
-            Log.w(App.TAG, "no name server answered:" + why);
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastComplaint > 10_000) { lastComplaint = now; Log.w(App.TAG, "no name server answered:" + why); }
             write(q.failed());
         }
 

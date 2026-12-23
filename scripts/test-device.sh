@@ -4,6 +4,10 @@ set -uo pipefail
 adb logcat -G 8M
 command -v convert >/dev/null || sudo apt-get install -y -qq imagemagick >/dev/null
 adb shell rm -rf /data/local/tmp/shots
+# The emulator's own apps are slow at first, and their messages would cover Shoo.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+sleep 20
 echo "Android $(adb shell getprop ro.build.version.release)"
 adb shell dumpsys package com.google.android.webview com.android.webview | grep -m2 -E 'versionName'
 
@@ -31,8 +35,13 @@ adb shell am start -W -n app.shoo/.HomeActivity
 sleep 6
 name() { adb shell "ping -c 1 -W 3 $1" 2>&1 | head -1 | tr -d '\r'; }
 echo "before: $(name googleads.g.doubleclick.net)"
-adb shell uiautomator dump /sdcard/u.xml >/dev/null
-spot=$(adb shell cat /sdcard/u.xml | grep -o 'content-desc="Phone shield"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr '][,' '   ')
+spot=''
+for try in 1 2 3; do
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null
+  spot=$(adb shell cat /sdcard/u.xml | grep -o 'content-desc="Phone shield"[^>]*bounds="[^"]*"' | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr '][,' '   ')
+  [ -n "$spot" ] && break; sleep 4
+done
+[ -n "$spot" ] || { echo 'SOMETHING FAILED: no shield switch on the screen'; exit 1; }
 set -- $spot
 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 sleep 5
@@ -48,6 +57,9 @@ check unityads.unity3d.com blocked
 check example.com works
 check www.youtube.com works
 check www.wikipedia.org works
+for i in $(seq 1 25); do adb shell "ping -c 1 -W 1 host$i.example.org >/dev/null 2>&1" & done; wait
+check github.com works
+adb shell dumpsys meminfo app.shoo | grep -m1 -E 'TOTAL( PSS)?:?'
 adb shell am start -W -n app.shoo/.HomeActivity >/dev/null; sleep 2
 echo "== Shield again after turning it off"
 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 3
