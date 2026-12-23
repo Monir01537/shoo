@@ -120,8 +120,8 @@ public class EngineTest {
 
     @Test public void youTubeAdSigns() {
         String yt = "com.google.android.youtube:id/";
-        assertTrue(AdSigns.isSkipId(yt + "skip_ad_button") && AdSigns.isSkipId(yt + "modern_skip_ad_text"));
-        assertFalse(AdSigns.isSkipId(yt + "skip_forward_button") || AdSigns.isSkipId(yt + "ad_skipper") || AdSigns.isSkipId(null) || AdSigns.isSkipId(""));
+        assertTrue(AdSigns.isSkipId(yt + "skip_ad_button") && AdSigns.isSkipId(yt + "modern_skip_ad_text") && AdSigns.isSkipId(yt + "modern_skip_ad_button"));
+        assertFalse(AdSigns.isSkipId(yt + "skip_forward_button") || AdSigns.isSkipId(yt + "skip_ad_button_container") || AdSigns.isSkipId(yt + "modern_skip_ad_button_container") || AdSigns.isSkipId(yt + "ad_skipper") || AdSigns.isSkipId(null) || AdSigns.isSkipId(""));
         assertTrue(AdSigns.isTimerId(yt + "ad_progress_text") && AdSigns.isTimerId(yt + "ad_countdown"));
         assertFalse(AdSigns.isTimerId(yt + "load_progress") || AdSigns.isTimerId(yt + "download_progress_text") || AdSigns.isTimerId(yt + "time_bar_ad"));
         for (String s : new String[]{"Skip ad", "SKIP ADS", " Skip Ad\u200e", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8 \u098f\u09a1\u09bc\u09bf\u09af\u09bc\u09c7 \u09af\u09be\u09a8", "\u09ac\u09bf\u099c\u09cd\u099e\u09be\u09aa\u09a8 \u098f\u09dc\u09bf\u09df\u09c7 \u09af\u09be\u09a8"}) assertTrue(s, AdSigns.saysSkipAd(s));

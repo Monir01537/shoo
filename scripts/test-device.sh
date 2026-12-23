@@ -43,6 +43,7 @@ adb shell am start -W -n app.shoo/.HomeActivity
 sleep 6
 name() { adb shell "ping -c 1 -W 3 $1" 2>&1 | head -1 | tr -d '\r'; }
 echo "before: $(name googleads.g.doubleclick.net)"
+adb shell input swipe 500 1500 500 500 300; sleep 2 # The shield can be below the edge of the screen.
 spot=''
 for try in 1 2 3; do
   adb shell uiautomator dump /sdcard/u.xml >/dev/null

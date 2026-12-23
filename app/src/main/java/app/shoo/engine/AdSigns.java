@@ -11,9 +11,10 @@ import java.util.regex.Pattern;
 public final class AdSigns {
     private AdSigns() {}
 
-    public static final String[] SKIP_IDS = {"skip_ad_button", "modern_skip_ad_text", "skip_ad_button_container"};
+    public static final String[] SKIP_IDS = {"modern_skip_ad_button", "skip_ad_button", "modern_skip_ad_text"};
     public static final String[] TIMER_IDS = {"ad_progress_text", "ad_countdown", "modern_ad_progress_text"};
-    private static final Pattern SKIP_ID = Pattern.compile("(modern_)?skip_ads?(_\\w+)?"), TIMER_ID = Pattern.compile("(modern_)?ad_(progress|countdown)(_\\w+)?");
+    // Not the button's container: it can be there before Skip is allowed, and a touch would then open the ad.
+    private static final Pattern SKIP_ID = Pattern.compile("modern_skip_ad_(button|text)|skip_ad_button(_text)?"), TIMER_ID = Pattern.compile("(modern_)?ad_(progress|countdown)(_\\w+)?");
     private static final Pattern TIME = Pattern.compile(".*(^|\\D)\\d{1,2}:\\d{2}$"), PART = Pattern.compile(".*\\d+ (of|/|এর মধ্যে) ?\\d+.*");
 
     private static final Set<String> SKIP_AD = words("skip ad", "skip ads", "skip this ad", "বিজ্ঞাপন এড়িয়ে যান", "বিজ্ঞাপনগুলি এড়িয়ে যান", "বিজ্ঞাপন বাদ দিন",
