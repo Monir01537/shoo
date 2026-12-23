@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Shoo</string>
+    <string name="open_in">Open without ads in Shoo</string>
+    <string name="settings">Settings</string>
+    <string name="shield">Phone shield</string>
+</resources>

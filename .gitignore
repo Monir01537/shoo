@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.keystore
+*.jks
+lists/
+app/src/main/assets/shoo.bin
+node_modules/
