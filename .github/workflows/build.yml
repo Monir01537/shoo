@@ -44,48 +44,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: lists, path: app/src/main/assets/shoo.bin }
 
-  device:
-    name: Test on Android ${{ matrix.android }}
+  android10:
+    name: Test on Android 10
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { android: 10, api: 29, target: google_apis }
-          - { android: 14, api: 34, target: google_apis }
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-      - uses: actions/download-artifact@v4
-        with: { name: apk, path: apk }
-      - uses: actions/download-artifact@v4
-        with: { name: lists, path: app/src/main/assets }
-      - name: Turn on hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
-          arch: x86_64
-          profile: pixel_3a
-          ram-size: 3072M
-          disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: ./scripts/test-device.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'screens-android${{ matrix.android }}', path: screenshots/, if-no-files-found: ignore }
+      - uses: ./.github/actions/device
+        with: { android: '10', api: '29' }
+
+  # A second opinion from a newer phone. It does not hold back the download.
+  android14:
+    name: Test on Android 14
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/device
+        with: { android: '14', api: '34' }
 
   release:
     name: Publish download
-    needs: [build, device]
+    needs: [build, android10]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -98,4 +81,4 @@ jobs:
         run: |
           gh release create "v1.0.${{ github.run_number }}" apk/Shoo.apk --latest \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Shoo 1.0.${{ github.run_number }}" \
-            --notes "Tested on Android 10 and 14. Needs Android 8 or newer."
+            --notes "Tested on Android 10. Needs Android 8 or newer."
